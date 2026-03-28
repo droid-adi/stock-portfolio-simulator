@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Stock Portfolio Simulator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0f1117;--card:#1a1d2e;--border:#2a2d3e;
+    --text:#e2e8f0;--muted:#64748b;
+    --green:#22c55e;--red:#ef4444;--blue:#3b82f6;--amber:#f59e0b;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;font-size:14px}
+  header{background:var(--card);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;align-items:center;gap:16px}
+  header h1{font-size:18px;font-weight:600;color:#fff}
+  .badge{padding:3px 10px;border-radius:99px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+  .badge.sim{background:#1e3a5f;color:#60a5fa}
+  .badge.live{background:#14532d;color:#4ade80}
+  .mode-toggle{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+  .toggle{position:relative;width:40px;height:22px}
+  .toggle input{opacity:0;width:0;height:0}
+  .slider{position:absolute;inset:0;background:#2a2d3e;border-radius:22px;cursor:pointer;transition:.3s}
+  .slider:before{content:'';position:absolute;width:16px;height:16px;left:3px;top:3px;background:#64748b;border-radius:50%;transition:.3s}
+  input:checked+.slider{background:#166534}
+  input:checked+.slider:before{transform:translateX(18px);background:#4ade80}
+
+  .layout{display:grid;grid-template-columns:1fr 340px;gap:16px;padding:16px;max-width:1400px;margin:0 auto}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+  .card h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px}
+
+  /* stats bar */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .stat .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .stat .value{font-size:22px;font-weight:700;margin-top:4px;color:#fff}
+  .stat .change{font-size:12px;margin-top:2px}
+  .pos{color:var(--green)} .neg{color:var(--red)}
+
+  /* price table */
+  table{width:100%;border-collapse:collapse}
+  th{font-size:11px;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.4px}
+  td{padding:10px 8px;border-bottom:1px solid #1e2132}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:#1e2132}
+  .sym{font-weight:700;color:#fff}
+  .price-cell{font-weight:600}
+  .flash-up{animation:flashUp .6s}
+  .flash-down{animation:flashDown .6s}
+  @keyframes flashUp{0%{color:var(--green)}100%{color:inherit}}
+  @keyframes flashDown{0%{color:var(--red)}100%{color:inherit}}
+
+  /* trade panel */
+  .trade-form{display:flex;flex-direction:column;gap:10px}
+  select,input[type=text],input[type=number]{
+    background:#0f1117;border:1px solid var(--border);color:var(--text);
+    padding:9px 12px;border-radius:8px;font-size:14px;width:100%;outline:none;
+  }
+  select:focus,input:focus{border-color:var(--blue)}
+  .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .btn{padding:10px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:.2s}
+  .btn-buy{background:#166534;color:#4ade80}
+  .btn-buy:hover{background:#15803d}
+  .btn-sell{background:#7f1d1d;color:#f87171}
+  .btn-sell:hover{background:#991b1b}
+  .msg{padding:8px 12px;border-radius:8px;font-size:13px;margin-top:4px;display:none}
+  .msg.ok{background:#14532d;color:#4ade80;display:block}
+  .msg.err{background:#7f1d1d;color:#f87171;display:block}
+
+  /* holdings */
+  .holding-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+  .holding-row:last-child{border-bottom:none}
+  .h-left .sym{font-weight:700;font-size:15px}
+  .h-left .qty{font-size:12px;color:var(--muted);margin-top:2px}
+  .h-right{text-align:right}
+  .h-right .val{font-weight:600}
+  .h-right .pnl{font-size:12px;margin-top:2px}
+
+  /* chart */
+  .chart-select{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .chip{padding:4px 12px;border-radius:99px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--muted);transition:.2s}
+  .chip.active{background:var(--blue);border-color:var(--blue);color:#fff}
+  canvas{max-height:200px}
+
+  /* txn */
+  .txn-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
+  .txn-row:last-child{border-bottom:none}
+  .tag{padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700}
+  .tag.BUY{background:#14532d;color:#4ade80}
+  .tag.SELL{background:#7f1d1d;color:#f87171}
+
+  /* api key modal */
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:100;display:none}
+  .modal{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;width:380px;max-width:90vw}
+  .modal h3{font-size:16px;font-weight:600;margin-bottom:8px}
+  .modal p{font-size:13px;color:var(--muted);margin-bottom:16px;line-height:1.5}
+  .modal-btns{display:flex;gap:8px;margin-top:16px}
+  .btn-primary{background:var(--blue);color:#fff;flex:1}
+  .btn-primary:hover{background:#2563eb}
+  .btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted);flex:1}
+
+  @media(max-width:900px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Stock Portfolio Simulator</h1>
+  <span id="modeBadge" class="badge sim">Simulated</span>
+  <div class="mode-toggle">
+    <span>Sim</span>
+    <label class="toggle">
+      <input type="checkbox" id="modeSwitch" onchange="toggleMode()"/>
+      <span class="slider"></span>
+    </label>
+    <span>Live</span>
+  </div>
+</header>
+
+<!-- API Key Modal -->
+<div class="modal-bg" id="apiModal">
+  <div class="modal">
+    <h3>Enter Alpha Vantage API Key</h3>
+    <p>To use live prices, enter your free API key from alphavantage.co. The key is stored only in this session.</p>
+    <input type="text" id="apiKeyInput" placeholder="e.g. ABC123XYZ"/>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="cancelLive()">Cancel</button>
+      <button class="btn btn-primary btn-buy" onclick="saveLiveMode()">Enable Live Mode</button>
+    </div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="label">Cash Balance</div><div class="value" id="statCash">—</div></div>
+  <div class="stat"><div class="label">Portfolio Value</div><div class="value" id="statTotal">—</div></div>
+  <div class="stat"><div class="label">Total P&amp;L</div><div class="value" id="statPnl">—</div><div class="change" id="statPnlPct"></div></div>
+  <div class="stat"><div class="label">Open Positions</div><div class="value" id="statPos">—</div></div>
+</div>
+
+<div class="layout">
+  <!-- Left column -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+
+    <!-- Price chart -->
+    <div class="card">
+      <h2>Price chart</h2>
+      <div class="chart-select" id="chipRow"></div>
+      <canvas id="priceChart"></canvas>
+    </div>
+
+    <!-- Market prices -->
+    <div class="card">
+      <h2>Market prices</h2>
+      <table>
+        <thead><tr><th>Symbol</th><th>Price</th><th>Change</th><th>Action</th></tr></thead>
+        <tbody id="priceTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Transaction history -->
+    <div class="card">
+      <h2>Transaction history</h2>
+      <div id="txnList"></div>
+    </div>
+
+  </div>
+
+  <!-- Right column -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+
+    <!-- Trade panel -->
+    <div class="card">
+      <h2>Place trade</h2>
+      <div class="trade-form">
+        <select id="tradeSymbol"></select>
+        <input type="number" id="tradeQty" placeholder="Quantity" min="1" step="1"/>
+        <div id="tradeCost" style="font-size:12px;color:var(--muted);padding:0 2px"></div>
+        <div class="btn-row">
+          <button class="btn btn-buy" onclick="placeTrade('BUY')">Buy</button>
+          <button class="btn btn-sell" onclick="placeTrade('SELL')">Sell</button>
+        </div>
+        <div class="msg" id="tradeMsg"></div>
+      </div>
+    </div>
+
+    <!-- Holdings -->
+    <div class="card">
+      <h2>Holdings</h2>
+      <div id="holdingsList"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8080/api';
+let prices = {};
+let prevPrices = {};
+let chart = null;
+let selectedSym = 'AAPL';
+
+// ── init ──────────────────────────────────────────────────────────────────────
+async function init() {
+  await loadPrices();
+  await loadPortfolio();
+  await loadTransactions();
+  loadChart(selectedSym);
+  setInterval(loadPrices, 5000);
+  setInterval(loadPortfolio, 5000);
+  setInterval(loadTransactions, 15000);
+}
+
+// ── prices ────────────────────────────────────────────────────────────────────
+async function loadPrices() {
+  const data = await fetch(API + '/prices').then(r => r.json());
+  prevPrices = {...prices};
+  prices = {};
+  data.forEach(s => prices[s.symbol] = parseFloat(s.price));
+
+  const tbody = document.getElementById('priceTable');
+  const select = document.getElementById('tradeSymbol');
+  const chips = document.getElementById('chipRow');
+
+  if (!select.options.length) {
+    select.innerHTML = data.map(s => `<option value="${s.symbol}">${s.symbol}</option>`).join('');
+    chips.innerHTML = data.map(s =>
+      `<button class="chip${s.symbol===selectedSym?' active':''}" onclick="selectSym('${s.symbol}')">${s.symbol}</button>`
+    ).join('');
+  }
+
+  tbody.innerHTML = data.map(s => {
+    const prev = prevPrices[s.symbol] || parseFloat(s.price);
+    const chg = parseFloat(s.price) - prev;
+    const pct = prev ? (chg/prev*100) : 0;
+    const cls = chg > 0 ? 'pos' : chg < 0 ? 'neg' : '';
+    const flashCls = chg > 0 ? 'flash-up' : chg < 0 ? 'flash-down' : '';
+    return `<tr>
+      <td class="sym">${s.symbol}</td>
+      <td class="price-cell ${flashCls}">$${parseFloat(s.price).toFixed(2)}</td>
+      <td class="${cls}">${chg>=0?'+':''}${chg.toFixed(2)} (${pct.toFixed(2)}%)</td>
+      <td><button class="btn btn-buy" style="padding:4px 10px;font-size:12px" onclick="quickBuy('${s.symbol}')">Quick Buy</button></td>
+    </tr>`;
+  }).join('');
+
+  updateTradeCost();
+}
+
+function selectSym(sym) {
+  selectedSym = sym;
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.textContent === sym));
+  document.getElementById('tradeSymbol').value = sym;
+  loadChart(sym);
+}
+
+// ── portfolio ─────────────────────────────────────────────────────────────────
+async function loadPortfolio() {
+  const data = await fetch(API + '/portfolio').then(r => r.json());
+  const cash = parseFloat(data.cash);
+  const total = parseFloat(data.totalValue);
+  const pnl = total - 100000;
+  const pnlPct = (pnl / 100000 * 100);
+
+  document.getElementById('statCash').textContent = '$' + cash.toLocaleString('en', {minimumFractionDigits:2, maximumFractionDigits:2});
+  document.getElementById('statTotal').textContent = '$' + total.toLocaleString('en', {minimumFractionDigits:2, maximumFractionDigits:2});
+  document.getElementById('statPnl').textContent = (pnl>=0?'+':'') + '$' + Math.abs(pnl).toLocaleString('en', {minimumFractionDigits:2, maximumFractionDigits:2});
+  document.getElementById('statPnl').className = 'value ' + (pnl>=0?'pos':'neg');
+  document.getElementById('statPnlPct').textContent = (pnlPct>=0?'+':'') + pnlPct.toFixed(2) + '% all time';
+  document.getElementById('statPnlPct').className = 'change ' + (pnl>=0?'pos':'neg');
+  document.getElementById('statPos').textContent = data.holdings.length;
+
+  const list = document.getElementById('holdingsList');
+  if (!data.holdings.length) { list.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:8px 0">No holdings yet — place your first trade!</div>'; return; }
+  list.innerHTML = data.holdings.map(h => {
+    const pnlCls = parseFloat(h.pnl) >= 0 ? 'pos' : 'neg';
+    return `<div class="holding-row">
+      <div class="h-left"><div class="sym">${h.symbol}</div><div class="qty">${parseFloat(h.quantity).toFixed(0)} shares @ $${parseFloat(h.avgCost).toFixed(2)}</div></div>
+      <div class="h-right">
+        <div class="val">$${parseFloat(h.totalValue).toFixed(2)}</div>
+        <div class="pnl ${pnlCls}">${parseFloat(h.pnl)>=0?'+':''}$${parseFloat(h.pnl).toFixed(2)} (${parseFloat(h.pnlPercent).toFixed(2)}%)</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── transactions ──────────────────────────────────────────────────────────────
+async function loadTransactions() {
+  const data = await fetch(API + '/transactions').then(r => r.json());
+  const list = document.getElementById('txnList');
+  if (!data.length) { list.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:8px 0">No transactions yet.</div>'; return; }
+  list.innerHTML = data.slice(0,20).map(t => `
+    <div class="txn-row">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="tag ${t.type}">${t.type}</span>
+        <span style="font-weight:600">${t.symbol}</span>
+        <span style="color:var(--muted)">${parseFloat(t.quantity).toFixed(0)} shares</span>
+      </div>
+      <div style="text-align:right">
+        <div style="font-weight:600">$${parseFloat(t.price).toFixed(2)}</div>
+        <div style="font-size:11px;color:var(--muted)">${t.timestamp}</div>
+      </div>
+    </div>`).join('');
+}
+
+// ── chart ─────────────────────────────────────────────────────────────────────
+async function loadChart(sym) {
+  const data = await fetch(API + '/history?symbol=' + sym).then(r => r.json());
+  const labels = data.map(d => d.time.slice(11,19)).reverse();
+  const vals = data.map(d => d.price).reverse();
+
+  if (chart) chart.destroy();
+  const ctx = document.getElementById('priceChart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: sym,
+        data: vals,
+        borderColor: '#3b82f6',
+        backgroundColor: 'rgba(59,130,246,0.08)',
+        borderWidth: 2,
+        pointRadius: 0,
+        fill: true,
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#64748b', maxTicksLimit: 6 }, grid: { color: '#1e2132' } },
+        y: { ticks: { color: '#64748b', callback: v => '$'+v.toFixed(0) }, grid: { color: '#1e2132' } }
+      }
+    }
+  });
+}
+
+// ── trade ─────────────────────────────────────────────────────────────────────
+function updateTradeCost() {
+  const sym = document.getElementById('tradeSymbol').value;
+  const qty = parseFloat(document.getElementById('tradeQty').value) || 0;
+  const p = prices[sym] || 0;
+  const cost = (p * qty).toFixed(2);
+  document.getElementById('tradeCost').textContent = qty > 0 ? `Estimated cost: $${cost}` : '';
+}
+
+document.getElementById('tradeQty').addEventListener('input', updateTradeCost);
+document.getElementById('tradeSymbol').addEventListener('change', e => { selectSym(e.target.value); updateTradeCost(); });
+
+async function placeTrade(type) {
+  const symbol = document.getElementById('tradeSymbol').value;
+  const quantity = parseFloat(document.getElementById('tradeQty').value);
+  const msg = document.getElementById('tradeMsg');
+
+  if (!symbol || !quantity || quantity <= 0) { showMsg('Enter a valid quantity', false); return; }
+
+  const res = await fetch(API + '/trade', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({symbol, type, quantity})
+  }).then(r => r.json());
+
+  showMsg(res.message, res.success);
+  if (res.success) { loadPortfolio(); loadTransactions(); }
+}
+
+function quickBuy(sym) {
+  document.getElementById('tradeSymbol').value = sym;
+  document.getElementById('tradeQty').value = 1;
+  selectSym(sym);
+  updateTradeCost();
+  document.getElementById('tradeSymbol').scrollIntoView({behavior:'smooth'});
+}
+
+function showMsg(text, ok) {
+  const el = document.getElementById('tradeMsg');
+  el.textContent = text;
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+  setTimeout(() => el.className = 'msg', 3000);
+}
+
+// ── live mode ─────────────────────────────────────────────────────────────────
+function toggleMode() {
+  const on = document.getElementById('modeSwitch').checked;
+  if (on) document.getElementById('apiModal').style.display = 'flex';
+  else disableLive();
+}
+
+function cancelLive() {
+  document.getElementById('modeSwitch').checked = false;
+  document.getElementById('apiModal').style.display = 'none';
+}
+
+async function saveLiveMode() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  if (!key) { alert('Please enter an API key'); return; }
+  await fetch(API + '/config', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({apiKey: key, liveMode: true})
+  });
+  document.getElementById('apiModal').style.display = 'none';
+  document.getElementById('modeBadge').textContent = 'Live';
+  document.getElementById('modeBadge').className = 'badge live';
+}
+
+async function disableLive() {
+  await fetch(API + '/config', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({liveMode: false})
+  });
+  document.getElementById('modeBadge').textContent = 'Simulated';
+  document.getElementById('modeBadge').className = 'badge sim';
+}
+
+init();
+</script>
+</body>
+</html>

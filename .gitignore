@@ -1,0 +1,7 @@
+stock_sim.exe
+portfolio.db
+*.o
+*.obj
+build/
+.vscode/
+ 
